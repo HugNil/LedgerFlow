@@ -60,3 +60,32 @@ The current approved work is documentation and planning only. Do not generate ap
 - Document non-obvious decisions in the relevant issue, pull request, or existing documentation; do not create extra design documents by default.
 - Never include secrets or real customer/payment data in code, fixtures, logs, or documentation.
 - At handoff, summarize what changed, why, how it was verified, and any remaining limitations. Identify the owner review needed without committing or merging automatically.
+
+## Obsidian Documentation
+
+We use Obsidian to document development progress and personal learning.
+
+Obsidian vault:
+
+`C:\Users\02hug\Programmering\DevNotes`
+
+AI documentation directory:
+
+`LedgerFlow/Codex Logs/`
+
+After completing a GitHub Issue:
+
+1. Create or update a Markdown note for the issue.
+2. Summarize the implemented changes.
+3. Explain important technical decisions.
+4. Document which tests were executed and their results.
+5. Record any unresolved issues.
+6. Include the GitHub Issue and PR references when available.
+
+Important rules:
+
+- Never invent completed work or test results.
+- Never edit files in `My Learning`.
+- Only write to the designated Codex Logs directory.
+- Keep documentation short and useful.
+- Ask for permission if access to the Obsidian vault is restricted.
