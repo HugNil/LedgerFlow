@@ -2,7 +2,7 @@
 
 LedgerFlow is a planned backend API for simulated payments between accounts. It is a software engineering portfolio project focused on correctness, maintainability, and a professional development workflow relevant to junior backend roles in banking and fintech.
 
-**Status:** planning only. The API, database schema, tests, containers, and CI pipeline have not been implemented. There are no runnable setup commands yet.
+**Status:** Python tooling is configured. The API, database schema, application tests, containers, and CI pipeline have not been implemented.
 
 ## Project goals
 
@@ -55,7 +55,54 @@ A full double-entry ledger is also excluded. The initial model stores account ba
 | Docker and Compose | Reproducible local application and database environment |
 | GitHub Actions | Automated pull request checks |
 
-Dependency versions and supported Python version will be selected and documented during the tooling issue.
+Python 3.14 is the supported minor version; `.python-version` pins the verified patch release, 3.14.10. Python 3.14 is in the [supported bugfix phase](https://devguide.python.org/versions/).
+
+## Development setup
+
+Install **uv 0.13.13** using the [official installation instructions](https://docs.astral.sh/uv/getting-started/installation/). The Windows x64 release archive is also available on the [versioned release page](https://github.com/astral-sh/uv/releases/tag/0.13.13); extract it and add the directory containing `uv.exe` to PATH. No separate Python installation is required.
+
+From the repository root (the directory containing `pyproject.toml`), run:
+
+```powershell
+uv --version
+uv python install
+uv sync --locked
+uv run --locked python --version
+```
+
+`uv sync --locked` creates `.venv` and installs runtime and development dependencies from `uv.lock`. Activation is unnecessary when using `uv run`. The lockfile records exact direct and transitive dependency versions and artifact hashes; `--locked` rejects an outdated lockfile instead of silently changing it. Keep `uv.lock` in version control. See [uv locking and syncing](https://docs.astral.sh/uv/concepts/projects/sync/).
+
+`pyproject.toml` separates runtime dependencies (FastAPI, Uvicorn, SQLAlchemy, Psycopg and Alembic) from the `dev` group (Ruff, pytest and pytest-cov). Psycopg's binary distribution avoids a local compiler/libpq setup. This is an unpackaged application project: dependencies are installed, but no application package or build backend is needed yet.
+
+For a runtime-only environment, use `uv sync --locked --no-dev`. Run `uv sync --locked` again to restore development tools.
+
+### Verification commands
+
+```powershell
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked pytest
+```
+
+There are **no application tests yet**. pytest collects zero tests and exits with code **5**, not a passing test result. Because `tests/` does not exist yet, pytest also warns that `testpaths` contains no files and searches the current directory. Do not hide this exit code or add placeholder tests. Ruff checks currently validate tooling configuration; no application Python code exists to lint.
+
+Future tests belong in `tests/unit/` for isolated business logic and `tests/integration/` for PostgreSQL and API behavior. Introduce those directories with real tests. Strict pytest configuration and marker validation are enabled.
+
+Coverage is configured for the future `app/` directory, including branch coverage and missing-line reporting. Once application code and tests exist, run:
+
+```powershell
+uv run --locked pytest --cov --cov-report=term-missing
+```
+
+Running coverage now also exits with code 5 and warns that `app` was not imported and no coverage data/report is available. There is no coverage percentage target.
+
+### Updating dependencies
+
+Use `uv add <package>` for runtime dependencies and `uv add --dev <package>` for development dependencies. To intentionally update an existing dependency within its constraints, use `uv lock --upgrade-package <package>`, then `uv sync --locked` and the verification commands. Review changes to both `pyproject.toml` and `uv.lock`. Update `.python-version` explicitly when adopting a new Python patch release.
+
+### Verified environment
+
+On 2026-12-09, setup was verified in a fresh Windows x64 virtual environment using uv 0.13.13 and Python 3.14.10. Locked installation, runtime dependency imports, Ruff linting and formatting checks succeeded. Both pytest commands collected zero tests (exit 5), with the warnings described above. Linux and macOS have not been verified.
 
 ## Architecture
 
@@ -90,7 +137,7 @@ Use focused unit tests for business logic where useful and PostgreSQL integratio
 
 Tests must create their own data and run independently of the seed script, execution order, and other tests. Cover successful operations as well as insufficient funds, invalid amounts, missing accounts, self-transfers, repeated requests, and concurrent requests.
 
-CI will run Ruff lint and format checks plus pytest with coverage reporting. Coverage helps identify gaps; meaningful assertions and financial invariants matter more than an arbitrary percentage target. Setup and verification commands will be documented when they exist and have been verified.
+CI will run Ruff lint and format checks plus pytest with coverage reporting. Coverage helps identify gaps; meaningful assertions and financial invariants matter more than an arbitrary percentage target. Local setup and verification commands are documented above; CI is a separate issue.
 
 ## Development workflow
 

@@ -12,15 +12,15 @@ The goal is a small, well-tested API built through understandable changes. This 
 | 3. Transfer correctness | Atomic transfer service; idempotency and concurrent retry handling; transfer HTTP endpoint | PostgreSQL tests prove rollback, no overspending, and no duplicate transfers |
 | 4. MVP handoff | Application container; full CI integration; verified walkthrough and review | Clean local setup and reviewed end-to-end demonstration |
 
-These are milestones, not single implementation issues. Split each increment further if it cannot be reviewed comfortably. All implementation items remain pending.
+These are milestones, not single implementation issues. Split each increment further if it cannot be reviewed comfortably. Python tooling for issue #1 is implemented locally and awaiting owner review; the remaining implementation items are pending. Milestone 1 is not complete.
 
 For milestone 3, implement and test the internal transfer service before exposing its HTTP endpoint. The atomic-transfer issue must include account locking and concurrent-overspending tests. The following idempotency issue adds the key constraint and duplicate-request handling. Expose `POST /transfers` only once both guarantees are tested. This sequencing keeps intermediate work independently testable without publishing an incomplete payment API.
 
 CI starts with tooling checks and expands to PostgreSQL integration tests as database behavior is introduced. Test reliability and isolation are part of each issue, not deferred cleanup work.
 
-## First five GitHub Issues — drafts only
+## First five issue plans
 
-The numbers below indicate proposed order, not actual GitHub issue numbers. No issues have been created on GitHub.
+The numbers below indicate proposed order. The first plan is tracked in [GitHub issue #1](https://github.com/HugNil/LedgerFlow/issues/1); subsequent entries remain planning references rather than assertions about GitHub issue numbers.
 
 ### 1. Establish Python tooling and verification commands
 
