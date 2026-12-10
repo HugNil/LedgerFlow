@@ -1,0 +1,40 @@
+name: Quality checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+      - name: Install Python and dependencies
+        run: |
+          uv python install
+          uv sync --locked
+      - name: Ruff lint
+        run: uv run --locked ruff check .
+      - name: Ruff format
+        run: uv run --locked ruff format --check .
+      - name: Tests with coverage
+        shell: pwsh
+        run: |
+          uv run --locked pytest --collect-only -q
+          $collectionExit = $LASTEXITCODE
+          if ($collectionExit -eq 5) {
+            Write-Output "::notice::No tests collected; test execution and coverage skipped during initial setup."
+            exit 0
+          }
+          if ($collectionExit -ne 0) { exit $collectionExit }
+          uv run --locked pytest --cov --cov-report=term-missing
+          exit $LASTEXITCODE

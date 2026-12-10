@@ -2,7 +2,7 @@
 
 LedgerFlow is a planned backend API for simulated payments between accounts. It is a software engineering portfolio project focused on correctness, maintainability, and a professional development workflow relevant to junior backend roles in banking and fintech.
 
-**Status:** Python tooling is configured. The API, database schema, application tests, containers, and CI pipeline have not been implemented.
+**Status:** Python tooling is configured. An initial CI workflow is prepared locally, pending verification on GitHub. The API, database schema, application tests, and containers have not been implemented.
 
 ## Project goals
 
@@ -96,6 +96,29 @@ uv run --locked pytest --cov --cov-report=term-missing
 
 Running coverage now also exits with code 5 and warns that `app` was not imported and no coverage data/report is available. There is no coverage percentage target.
 
+### GitHub Actions checks
+
+The workflow in [quality.yml](.github/workflows/quality.yml) runs on pull requests and pushes to `main`. It uses an Ubuntu runner, uv 0.13.13, Python from `.python-version`, and `uv sync --locked`. It requires no application secrets and only read access to repository contents.
+
+To reproduce its checks locally after setup, run the two Ruff commands above, then this PowerShell block:
+
+```powershell
+uv run --locked pytest --collect-only -q
+$collectionExit = $LASTEXITCODE
+if ($collectionExit -eq 5) {
+    Write-Output "No tests collected; test execution and coverage skipped during initial setup."
+} elseif ($collectionExit -ne 0) {
+    throw "Test collection failed (exit $collectionExit)."
+} else {
+    uv run --locked pytest --cov --cov-report=term-missing
+    if ($LASTEXITCODE -ne 0) { throw "Tests failed (exit $LASTEXITCODE)." }
+}
+```
+
+Only pytest's collection exit code 5 (no tests collected) is accepted as an explicit skip. Collection and configuration errors fail CI. Once tests are collected, the coverage run must exit successfully; even exit code 5 fails at that stage. Coverage appears in the job log. No placeholder tests or external coverage service are used.
+
+A successful GitHub Actions run and a temporary lint violation that fails CI still need to be verified on an authorized pull request before issue #2 is complete.
+
 ### Updating dependencies
 
 Use `uv add <package>` for runtime dependencies and `uv add --dev <package>` for development dependencies. To intentionally update an existing dependency within its constraints, use `uv lock --upgrade-package <package>`, then `uv sync --locked` and the verification commands. Review changes to both `pyproject.toml` and `uv.lock`. Update `.python-version` explicitly when adopting a new Python patch release.
@@ -137,7 +160,7 @@ Use focused unit tests for business logic where useful and PostgreSQL integratio
 
 Tests must create their own data and run independently of the seed script, execution order, and other tests. Cover successful operations as well as insufficient funds, invalid amounts, missing accounts, self-transfers, repeated requests, and concurrent requests.
 
-CI will run Ruff lint and format checks plus pytest with coverage reporting. Coverage helps identify gaps; meaningful assertions and financial invariants matter more than an arbitrary percentage target. Local setup and verification commands are documented above; CI is a separate issue.
+The initial CI workflow runs Ruff lint and format checks plus pytest with coverage reporting when tests are present. Coverage helps identify gaps; meaningful assertions and financial invariants matter more than an arbitrary percentage target. Local setup and verification commands are documented above.
 
 ## Development workflow
 
