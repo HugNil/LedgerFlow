@@ -1,0 +1,38 @@
+name: ledgerflow
+
+services:
+  db:
+    image: postgres:17.9-bookworm
+    environment:
+      POSTGRES_USER: ledgerflow
+      POSTGRES_DB: ledgerflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or your shell}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - development-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ledgerflow -d ledgerflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  test-db:
+    profiles: [test]
+    image: postgres:17.9-bookworm
+    environment:
+      POSTGRES_USER: ledgerflow_test
+      POSTGRES_DB: ledgerflow_test
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or your shell}
+    ports:
+      - "127.0.0.1:${TEST_POSTGRES_PORT:-5433}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ledgerflow_test -d ledgerflow_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  development-data:

@@ -2,7 +2,7 @@
 
 LedgerFlow is a planned backend API for simulated payments between accounts. It is a software engineering portfolio project focused on correctness, maintainability, and a professional development workflow relevant to junior backend roles in banking and fintech.
 
-**Status:** Python tooling is configured. An initial CI workflow is prepared locally, pending verification on GitHub. The API, database schema, application tests, and containers have not been implemented.
+**Status:** Python tooling and CI configuration exist. PostgreSQL Compose services, synchronous database sessions, and database tests are implemented locally for issue #3, verified locally and pending GitHub CI and owner review. No API or application database schema exists.
 
 ## Project goals
 
@@ -81,43 +81,61 @@ For a runtime-only environment, use `uv sync --locked --no-dev`. Run `uv sync --
 ```powershell
 uv run --locked ruff check .
 uv run --locked ruff format --check .
-uv run --locked pytest
+uv run --env-file .env --locked pytest
 ```
 
-There are **no application tests yet**. pytest collects zero tests and exits with code **5**, not a passing test result. Because `tests/` does not exist yet, pytest also warns that `testpaths` contains no files and searches the current directory. Do not hide this exit code or add placeholder tests. Ruff checks currently validate tooling configuration; no application Python code exists to lint.
-
-Future tests belong in `tests/unit/` for isolated business logic and `tests/integration/` for PostgreSQL and API behavior. Introduce those directories with real tests. Strict pytest configuration and marker validation are enabled.
-
-Coverage is configured for the future `app/` directory, including branch coverage and missing-line reporting. Once application code and tests exist, run:
+The test suite includes configuration unit tests and PostgreSQL connectivity and rollback integration tests. Create `.env` and start the test database as described below before running the full suite. Missing test configuration fails the integration tests; it is never silently skipped.
 
 ```powershell
-uv run --locked pytest --cov --cov-report=term-missing
+uv run --env-file .env --locked pytest --cov --cov-report=term-missing
 ```
 
-Running coverage now also exits with code 5 and warns that `app` was not imported and no coverage data/report is available. There is no coverage percentage target.
+Coverage reports branches and missing lines for `app/`; no percentage threshold is imposed. Run configuration tests alone without a database or `.env` using `uv run --locked pytest tests/unit`.
+
+### Local PostgreSQL
+
+Install Docker Desktop with the Linux container engine and Compose v2. Both services use the explicitly versioned official `postgres:17.9-bookworm` image. Only loopback ports are published.
+
+From the repository root, create your local configuration once (skip copying if `.env` already exists):
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Generate a password with `[guid]::NewGuid().ToString('N')` and replace all three `CHANGE_ME` placeholders in `.env` with that same value. `.env.example` contains placeholders only and can be committed; `.env` contains your local password and is ignored by Git. Then start the development database:
+
+```powershell
+docker compose up -d --wait db
+docker compose exec db psql -U ledgerflow -d ledgerflow -c "SELECT current_database();"
+```
+
+Docker Compose reads `.env` automatically. Python reads the variables supplied by `uv run --env-file .env`; the application does not load files itself. Existing shell environment variables take precedence, so remove stale overrides if connection settings differ. PostgreSQL initializes credentials only on first startup of an empty volume: keep the same password in `.env` when reusing the development volume. Editing `.env` alone does not change an existing database password.
+
+The development database is `ledgerflow`; its named Compose volume is `ledgerflow_development-data`. To stop without deleting it, run `docker compose stop db`. Restart with `docker compose up -d --wait db`. `docker compose down` removes containers and networks but retains the development volume.
+
+Start the separate disposable test service and run the integration test independently:
+
+```powershell
+docker compose --profile test up -d --wait test-db
+uv run --env-file .env --locked pytest tests/integration/test_database.py -q
+uv run --env-file .env --locked pytest --cov --cov-report=term-missing
+```
+
+`test-db` uses its own container, credentials, port, and database named `ledgerflow_test`. Its data lives in temporary memory-backed storage and is discarded when the container stops. Tests require that database name and never fall back to `DATABASE_URL`. They create only transactional temporary tables, not application tables. Stop both services with `docker compose --profile test down`.
+
+Edit `POSTGRES_PORT` (default 5432) or `TEST_POSTGRES_PORT` (default 5433) in `.env` before starting Compose if needed, and update the corresponding connection URL in that file. The Python settings accept only `postgresql+psycopg` URLs with a database name. Percent-encode special characters in manually chosen URL passwords; the generated hexadecimal password needs no encoding.
+
+**Intentional development reset:** `docker compose --profile test down --volumes` permanently deletes the entire `ledgerflow_development-data` volume, including all development database contents. It also stops the disposable test database and discards its data. Run it only when you intend that deletion, then recreate the services with the start commands above. It does not target external PostgreSQL databases.
+
+### Database lifecycle
+
+`app/config.py` reads `DATABASE_URL` explicitly; importing modules opens no connections. `app/db.py` creates a synchronous engine and session factory. The caller disposes the engine at application shutdown. Use `with factory() as session` to close each session reliably and roll back unfinished work. Services own transaction boundaries using `with session.begin()` to commit on success or roll back on exceptions. The session factory never commits implicitly. This follows the [SQLAlchemy session lifecycle](https://docs.sqlalchemy.org/en/20/orm/session_basics.html).
 
 ### GitHub Actions checks
 
-The workflow in [quality.yml](.github/workflows/quality.yml) runs on pull requests and pushes to `main`. It uses an Ubuntu runner, uv 0.13.13, Python from `.python-version`, and `uv sync --locked`. It requires no application secrets and only read access to repository contents.
+[quality.yml](.github/workflows/quality.yml) provisions PostgreSQL 17.9 on an Ubuntu runner, installs locked dependencies, runs both Ruff checks, and executes pytest with coverage. It uses a fresh `ledgerflow_test` database with trust authentication only inside the disposable CI environment, requiring no stored application secrets. Local Compose requires a password. Test failures and zero-test runs now fail CI; the previous initial-setup skip is removed.
 
-To reproduce its checks locally after setup, run the two Ruff commands above, then this PowerShell block:
-
-```powershell
-uv run --locked pytest --collect-only -q
-$collectionExit = $LASTEXITCODE
-if ($collectionExit -eq 5) {
-    Write-Output "No tests collected; test execution and coverage skipped during initial setup."
-} elseif ($collectionExit -ne 0) {
-    throw "Test collection failed (exit $collectionExit)."
-} else {
-    uv run --locked pytest --cov --cov-report=term-missing
-    if ($LASTEXITCODE -ne 0) { throw "Tests failed (exit $LASTEXITCODE)." }
-}
-```
-
-Only pytest's collection exit code 5 (no tests collected) is accepted as an explicit skip. Collection and configuration errors fail CI. Once tests are collected, the coverage run must exit successfully; even exit code 5 fails at that stage. Coverage appears in the job log. No placeholder tests or external coverage service are used.
-
-A successful GitHub Actions run and a temporary lint violation that fails CI still need to be verified on an authorized pull request before issue #2 is complete.
+A GitHub Actions run for issue #3 still requires an authorized push and pull request. Local verification does not establish that CI passed.
 
 ### Updating dependencies
 
@@ -127,9 +145,11 @@ Use `uv add <package>` for runtime dependencies and `uv add --dev <package>` for
 
 On 2026-12-09, setup was verified in a fresh Windows x64 virtual environment using uv 0.13.13 and Python 3.14.10. Locked installation, runtime dependency imports, Ruff linting and formatting checks succeeded. Both pytest commands collected zero tests (exit 5), with the warnings described above. Linux and macOS have not been verified.
 
+On 2026-12-11, issue #3 was verified on Windows with Docker Desktop Linux containers: Compose configuration validation, the standalone PostgreSQL integration file (3 passed), the full suite (7 passed, 100% coverage of the small current `app` modules), and both Ruff checks passed. Development startup, SQL connectivity, stop/restart, and volume reset were exercised using a separate temporary Compose project and port. That temporary volume was removed; the test service was stopped. GitHub CI has not yet been run for this change. A temporary `UV_CACHE_DIR` override was needed for this agent sandbox's cache permissions.
+
 ## Architecture
 
-Use one application and one database. The intended structure will be introduced incrementally; these directories do not exist yet.
+Use one application and one database. The structure is introduced incrementally. `app/config.py`, `app/db.py`, and database/configuration tests exist; API, model, migration, and service modules remain planned.
 
 ```text
 app/
@@ -160,7 +180,7 @@ Use focused unit tests for business logic where useful and PostgreSQL integratio
 
 Tests must create their own data and run independently of the seed script, execution order, and other tests. Cover successful operations as well as insufficient funds, invalid amounts, missing accounts, self-transfers, repeated requests, and concurrent requests.
 
-The initial CI workflow runs Ruff lint and format checks plus pytest with coverage reporting when tests are present. Coverage helps identify gaps; meaningful assertions and financial invariants matter more than an arbitrary percentage target. Local setup and verification commands are documented above.
+The CI workflow runs Ruff lint and format checks plus pytest with coverage against PostgreSQL. Coverage helps identify gaps; meaningful assertions and financial invariants matter more than an arbitrary percentage target. Local setup and verification commands are documented above.
 
 ## Development workflow
 
