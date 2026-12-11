@@ -12,6 +12,22 @@ jobs:
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17.9-bookworm
+        env:
+          POSTGRES_USER: ledgerflow_test
+          POSTGRES_DB: ledgerflow_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ledgerflow_test -d ledgerflow_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://ledgerflow_test@localhost:5432/ledgerflow_test
     steps:
       - uses: actions/checkout@v4
       - name: Install uv
@@ -27,14 +43,4 @@ jobs:
       - name: Ruff format
         run: uv run --locked ruff format --check .
       - name: Tests with coverage
-        shell: pwsh
-        run: |
-          uv run --locked pytest --collect-only -q
-          $collectionExit = $LASTEXITCODE
-          if ($collectionExit -eq 5) {
-            Write-Output "::notice::No tests collected; test execution and coverage skipped during initial setup."
-            exit 0
-          }
-          if ($collectionExit -ne 0) { exit $collectionExit }
-          uv run --locked pytest --cov --cov-report=term-missing
-          exit $LASTEXITCODE
+        run: uv run --locked pytest --cov --cov-report=term-missing
