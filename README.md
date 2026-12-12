@@ -2,7 +2,7 @@
 
 LedgerFlow is a planned backend API for simulated payments between accounts. It is a software engineering portfolio project focused on correctness, maintainability, and a professional development workflow relevant to junior backend roles in banking and fintech.
 
-**Status:** Python tooling and CI configuration exist. PostgreSQL Compose services, synchronous database sessions, and database tests are implemented locally for issue #3, verified locally and pending GitHub CI and owner review. No API or application database schema exists.
+**Status:** PostgreSQL, account persistence and Alembic migrations are implemented. HTTP endpoints are still planned.
 
 ## Project goals
 
@@ -84,7 +84,7 @@ uv run --locked ruff format --check .
 uv run --env-file .env --locked pytest
 ```
 
-The test suite includes configuration unit tests and PostgreSQL connectivity and rollback integration tests. Create `.env` and start the test database as described below before running the full suite. Missing test configuration fails the integration tests; it is never silently skipped.
+The test suite includes configuration unit tests and PostgreSQL integration tests for connectivity, rollback and account persistence. Create `.env` and start the test database as described below before running the full suite. Missing test configuration fails the integration tests; it is never silently skipped.
 
 ```powershell
 uv run --env-file .env --locked pytest --cov --cov-report=term-missing
@@ -121,11 +121,34 @@ uv run --env-file .env --locked pytest tests/integration/test_database.py -q
 uv run --env-file .env --locked pytest --cov --cov-report=term-missing
 ```
 
-`test-db` uses its own container, credentials, port, and database named `ledgerflow_test`. Its data lives in temporary memory-backed storage and is discarded when the container stops. Tests require that database name and never fall back to `DATABASE_URL`. They create only transactional temporary tables, not application tables. Stop both services with `docker compose --profile test down`.
+`test-db` uses its own container, credentials, port, and database named `ledgerflow_test`. Its data lives in temporary memory-backed storage and is discarded when the container stops. Tests require that database name and never fall back to `DATABASE_URL`. The integration fixture applies migrations before testing. Each account test runs inside an outer transaction that rolls back after the test, even when the session commits a savepoint. Stop both services with `docker compose --profile test down`.
 
 Edit `POSTGRES_PORT` (default 5432) or `TEST_POSTGRES_PORT` (default 5433) in `.env` before starting Compose if needed, and update the corresponding connection URL in that file. The Python settings accept only `postgresql+psycopg` URLs with a database name. Percent-encode special characters in manually chosen URL passwords; the generated hexadecimal password needs no encoding.
 
 **Intentional development reset:** `docker compose --profile test down --volumes` permanently deletes the entire `ledgerflow_development-data` volume, including all development database contents. It also stops the disposable test database and discards its data. Run it only when you intend that deletion, then recreate the services with the start commands above. It does not target external PostgreSQL databases.
+
+### Accounts and migrations
+
+PostgreSQL generates each account's UUID primary key with `gen_random_uuid()`. UUIDs take more space than sequential integers but can be generated without a shared sequence. All three columns are required.
+
+- `balance` is a signed `BIGINT` in integer öre. SEK 10 is stored as `1000`. The database defaults to zero and enforces `balance >= 0`, giving a range of 0 through 9,223,372,036,854,775,807 öre.
+- `created_at` is a `TIMESTAMPTZ` set by PostgreSQL's `now()` at transaction start. PostgreSQL stores the instant in UTC and displays it in the session time zone. Python receives a timezone-aware datetime.
+
+Apply pending revisions to the running development database (`DATABASE_URL`) from the project root.
+
+```powershell
+uv run --env-file .env --locked alembic upgrade head
+```
+
+**Data loss warning** — Downgrading to base drops the accounts table and permanently deletes every account and balance. Upgrading again recreates an empty table. Run this sequence only on the disposable test service. Keep `-n test` on every command to select `TEST_DATABASE_URL` and enforce the database name `ledgerflow_test`.
+
+```powershell
+docker compose --profile test up -d --wait test-db
+uv run --env-file .env --locked alembic -n test upgrade head
+uv run --env-file .env --locked alembic -n test downgrade base
+uv run --env-file .env --locked alembic -n test upgrade head
+uv run --env-file .env --locked alembic -n test check
+```
 
 ### Database lifecycle
 
@@ -133,9 +156,7 @@ Edit `POSTGRES_PORT` (default 5432) or `TEST_POSTGRES_PORT` (default 5433) in `.
 
 ### GitHub Actions checks
 
-[quality.yml](.github/workflows/quality.yml) provisions PostgreSQL 17.9 on an Ubuntu runner, installs locked dependencies, runs both Ruff checks, and executes pytest with coverage. It uses a fresh `ledgerflow_test` database with trust authentication only inside the disposable CI environment, requiring no stored application secrets. Local Compose requires a password. Test failures and zero-test runs now fail CI; the previous initial-setup skip is removed.
-
-A GitHub Actions run for issue #3 still requires an authorized push and pull request. Local verification does not establish that CI passed.
+[quality.yml](.github/workflows/quality.yml) provisions PostgreSQL 17.9 on an Ubuntu runner, installs locked dependencies, runs both Ruff checks, exercises the migration sequence above, and executes pytest with coverage. It uses a fresh `ledgerflow_test` database with trust authentication only inside the disposable CI environment, requiring no stored application secrets. Local Compose requires a password. Test failures and zero-test runs now fail CI; the previous initial-setup skip is removed.
 
 ### Updating dependencies
 
@@ -149,14 +170,14 @@ On 2026-12-11, issue #3 was verified on Windows with Docker Desktop Linux contai
 
 ## Architecture
 
-Use one application and one database. The structure is introduced incrementally. `app/config.py`, `app/db.py`, and database/configuration tests exist; API, model, migration, and service modules remain planned.
+Use one application and one database. The structure is introduced incrementally. `app/config.py`, `app/db.py`, `app/models.py`, migrations and tests exist. API and service modules remain planned.
 
 ```text
 app/
   main.py          # Application construction
   config.py        # Configuration
   db.py            # Engine and session lifecycle
-  models/          # SQLAlchemy persistence models
+  models.py        # SQLAlchemy persistence models
   schemas/         # Request and response schemas
   api/             # HTTP routes and error mapping
   services/        # Business rules and transaction boundaries

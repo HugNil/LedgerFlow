@@ -42,5 +42,11 @@ jobs:
         run: uv run --locked ruff check .
       - name: Ruff format
         run: uv run --locked ruff format --check .
+      - name: Verify migrations on disposable PostgreSQL
+        run: |
+          uv run --locked alembic -n test upgrade head
+          uv run --locked alembic -n test downgrade base
+          uv run --locked alembic -n test upgrade head
+          uv run --locked alembic -n test check
       - name: Tests with coverage
         run: uv run --locked pytest --cov --cov-report=term-missing
