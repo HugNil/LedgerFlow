@@ -2,21 +2,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from app.config import database_url
-from app.db import create_database_engine, create_session_factory
-
-
-@pytest.fixture
-def engine():
-    url = database_url("TEST_DATABASE_URL")
-    # Never fall back to DATABASE_URL, even when test configuration is missing.
-    if url.database != "ledgerflow_test":
-        raise ValueError("TEST_DATABASE_URL must target ledgerflow_test")
-    engine = create_database_engine(url)
-    try:
-        yield engine
-    finally:
-        engine.dispose()
+from app.db import create_session_factory
 
 
 def test_connectivity(engine):
